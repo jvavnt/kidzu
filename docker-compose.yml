@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kidzu
+      POSTGRES_PASSWORD: kidzu
+      POSTGRES_DB: kidzu
+    ports:
+      # Host port 5433 (not 5432) - avoids clashing with a native Postgres
+      # install that may already be running on the host machine.
+      - "5433:5432"
+    volumes:
+      - kidzu_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kidzu"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./lookbackend
+    restart: unless-stopped
+    env_file:
+      - ./lookbackend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://kidzu:kidzu@db:5432/kidzu
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./lookbackend/app:/app/app
+      - ./lookbackend/alembic:/app/alembic
+      - kidzu_uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  kidzu_db_data:
+  kidzu_uploads:
